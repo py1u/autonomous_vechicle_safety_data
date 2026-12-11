@@ -1,0 +1,2 @@
+-> Sort: r.entity_id, r.incident_month, r.report_id, r.report_version  (cost=240 rows=1675) (actual time=1.86..2 rows=2295 loops=1)
+    -> Table scan on r  (cost=240 rows=1675) (actual time=0.0484..1.09 rows=2295 loops=1)

@@ -1,0 +1,554 @@
+{
+  "started_at": "2026-12-10T22:25:25.686067+00:00",
+  "query": "SELECT report_id, report_version, entity_id, incident_month, injury_severity\nFROM crash_report\nWHERE injury_severity = %(severity)s\n  AND incident_month >= %(from_month)s\n  AND incident_month < %(to_month)s\nORDER BY incident_month, report_id, report_version;\n",
+  "parameters": {
+    "from_month": "2021-07-01",
+    "to_month": "2025-07-01",
+    "entity": null,
+    "state": null,
+    "severity": "Serious",
+    "report_id": null,
+    "version": null
+  },
+  "repeats": 10,
+  "timing": "warm cache; execute plus full fetch; formatting and EXPLAIN excluded",
+  "candidate_ddl": "CREATE INDEX ix_experiment_severity_month ON crash_report (injury_severity, incident_month)",
+  "initial_index_state": null,
+  "success": true,
+  "server_version": "26.7.0",
+  "database_name": "nhtsa_demo",
+  "table_rows": 2295,
+  "source_checksums": [
+    "fdca5faae683e996084d20b8c3e4f406655afca2d8752d1633ed26b8e1298049"
+  ],
+  "initial_indexes_and_statistics": [
+    {
+      "Table": "crash_report",
+      "Non_unique": 0,
+      "Key_name": "PRIMARY",
+      "Seq_in_index": 1,
+      "Column_name": "report_id",
+      "Collation": "A",
+      "Cardinality": 1451,
+      "Sub_part": null,
+      "Packed": null,
+      "Null": "",
+      "Index_type": "BTREE",
+      "Comment": "",
+      "Index_comment": "",
+      "Visible": "YES",
+      "Expression": null
+    },
+    {
+      "Table": "crash_report",
+      "Non_unique": 0,
+      "Key_name": "PRIMARY",
+      "Seq_in_index": 2,
+      "Column_name": "report_version",
+      "Collation": "A",
+      "Cardinality": 2088,
+      "Sub_part": null,
+      "Packed": null,
+      "Null": "",
+      "Index_type": "BTREE",
+      "Comment": "",
+      "Index_comment": "",
+      "Visible": "YES",
+      "Expression": null
+    },
+    {
+      "Table": "crash_report",
+      "Non_unique": 1,
+      "Key_name": "ix_report_entity",
+      "Seq_in_index": 1,
+      "Column_name": "entity_id",
+      "Collation": "A",
+      "Cardinality": 45,
+      "Sub_part": null,
+      "Packed": null,
+      "Null": "",
+      "Index_type": "BTREE",
+      "Comment": "",
+      "Index_comment": "",
+      "Visible": "YES",
+      "Expression": null
+    },
+    {
+      "Table": "crash_report",
+      "Non_unique": 1,
+      "Key_name": "ix_report_location",
+      "Seq_in_index": 1,
+      "Column_name": "location_id",
+      "Collation": "A",
+      "Cardinality": 109,
+      "Sub_part": null,
+      "Packed": null,
+      "Null": "YES",
+      "Index_type": "BTREE",
+      "Comment": "",
+      "Index_comment": "",
+      "Visible": "YES",
+      "Expression": null
+    },
+    {
+      "Table": "crash_report",
+      "Non_unique": 1,
+      "Key_name": "ix_report_batch",
+      "Seq_in_index": 1,
+      "Column_name": "batch_id",
+      "Collation": "A",
+      "Cardinality": 1,
+      "Sub_part": null,
+      "Packed": null,
+      "Null": "",
+      "Index_type": "BTREE",
+      "Comment": "",
+      "Index_comment": "",
+      "Visible": "YES",
+      "Expression": null
+    }
+  ],
+  "baseline_statistics_refresh": [
+    {
+      "Table": "nhtsa_demo.crash_report",
+      "Op": "analyze",
+      "Msg_type": "status",
+      "Msg_text": "OK"
+    }
+  ],
+  "baseline": {
+    "durations_seconds": [
+      0.0008483750279992819,
+      0.0006474589463323355,
+      0.0006131669506430626,
+      0.0006036250852048397,
+      0.0006040411535650492,
+      0.0006064579356461763,
+      0.0006003750022500753,
+      0.0006067499052733183,
+      0.0005925830919295549,
+      0.0006073329132050276
+    ],
+    "median_seconds": 0.0006066039204597473,
+    "returned_rows": 25,
+    "explain": [
+      {
+        "id": 1,
+        "select_type": "SIMPLE",
+        "table": "crash_report",
+        "partitions": null,
+        "type": "ALL",
+        "possible_keys": null,
+        "key": null,
+        "key_len": null,
+        "ref": null,
+        "rows": 2360,
+        "filtered": 1.11,
+        "Extra": "Using where; Using filesort"
+      }
+    ],
+    "explain_analyze": "-> Sort: crash_report.incident_month, crash_report.report_id, crash_report.report_version  (cost=308 rows=2360) (actual time=0.431..0.432 rows=25 loops=1)\n    -> Filter: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))  (cost=308 rows=2360) (actual time=0.0195..0.427 rows=25 loops=1)\n        -> Table scan on crash_report  (cost=308 rows=2360) (actual time=0.0133..0.364 rows=2295 loops=1)\n",
+    "results": [
+      {
+        "report_id": "30412-2588",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-2588",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-2590",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-2590",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 3,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 3,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 3,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 4,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 3,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 4,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-6579",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2023-11-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-6579",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2023-11-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-7681",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2024-05-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-8968",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2024-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-8968",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2024-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-10112",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2025-02-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-10112",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2025-02-01",
+        "injury_severity": "Serious"
+      }
+    ]
+  },
+  "index_build_seconds": 0.04659220902249217,
+  "indexed_statistics_refresh": [
+    {
+      "Table": "nhtsa_demo.crash_report",
+      "Op": "analyze",
+      "Msg_type": "status",
+      "Msg_text": "OK"
+    }
+  ],
+  "indexed": {
+    "durations_seconds": [
+      0.00026333401910960674,
+      0.00025045801885426044,
+      0.00024625007063150406,
+      0.0002872920595109463,
+      0.00026933406479656696,
+      0.0002560000866651535,
+      0.0002431659959256649,
+      0.0002509169280529022,
+      0.00023679202422499657,
+      0.0002507499884814024
+    ],
+    "median_seconds": 0.0002508334582671523,
+    "returned_rows": 25,
+    "explain": [
+      {
+        "id": 1,
+        "select_type": "SIMPLE",
+        "table": "crash_report",
+        "partitions": null,
+        "type": "range",
+        "possible_keys": "ix_experiment_severity_month",
+        "key": "ix_experiment_severity_month",
+        "key_len": "327",
+        "ref": null,
+        "rows": 25,
+        "filtered": 100.0,
+        "Extra": "Using index condition"
+      }
+    ],
+    "explain_analyze": "-> Index range scan on crash_report using ix_experiment_severity_month over (injury_severity = 'Serious' AND '2021-07-01' <= incident_month < '2025-07-01'), with index condition: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))  (cost=11.5 rows=25) (actual time=0.00708..0.031 rows=25 loops=1)\n",
+    "results": [
+      {
+        "report_id": "30412-2588",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-2588",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-2590",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-2590",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2022-03-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6144",
+        "report_version": 3,
+        "entity_id": 10,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6148",
+        "report_version": 3,
+        "entity_id": 15,
+        "incident_month": "2023-08-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 1,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 2,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 3,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30412-6395",
+        "report_version": 4,
+        "entity_id": 10,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 1,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 2,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 3,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "540-6400",
+        "report_version": 4,
+        "entity_id": 15,
+        "incident_month": "2023-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-6579",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2023-11-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-6579",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2023-11-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-7681",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2024-05-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-8968",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2024-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-8968",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2024-10-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-10112",
+        "report_version": 1,
+        "entity_id": 43,
+        "incident_month": "2025-02-01",
+        "injury_severity": "Serious"
+      },
+      {
+        "report_id": "30270-10112",
+        "report_version": 2,
+        "entity_id": 43,
+        "incident_month": "2025-02-01",
+        "injury_severity": "Serious"
+      }
+    ]
+  },
+  "results_equal": true,
+  "returned_rows": 25,
+  "selectivity_fraction": 0.010893246187363835,
+  "speedup": 2.4183532956503697,
+  "final_index_state": null,
+  "index_restored": true
+}

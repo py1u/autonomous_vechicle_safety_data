@@ -1,0 +1,2 @@
+-> Aggregate: count(0), count(distinct r.report_id), sum((case when (r.injury_severity in ('Serious','Fatality')) then 1 else 0 end)), min(r.incident_month), max(r.incident_month)  (cost=626 rows=1) (actual time=2.1..2.1 rows=1 loops=1)
+    -> Table scan on r  (cost=240 rows=1675) (actual time=0.033..1.01 rows=2295 loops=1)

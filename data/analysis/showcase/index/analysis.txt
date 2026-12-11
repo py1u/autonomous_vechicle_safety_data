@@ -1,0 +1,100 @@
+MySQL 26.7.0 | nhtsa_demo
+Execute + full fetch timings (ms); summary calculated by DuckDB.
+                            Query performance                            
+┏━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━┓
+┃ query          ┃ runs ┃ result_rows ┃ min_ms   ┃ median_ms ┃ max_ms   ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━┩
+│ index-baseline │ 10   │ 25          │ 0.592583 │ 0.606604  │ 0.848375 │
+│ index-indexed  │ 10   │ 25          │ 0.236792 │ 0.250833  │ 0.287292 │
+└────────────────┴──────┴─────────────┴──────────┴───────────┴──────────┘
+Same SQL and parameters: baseline without the experiment index, then with it.
+DROP INDEX ix_experiment_severity_month ON crash_report
+CREATE INDEX ix_experiment_severity_month ON crash_report (injury_severity, incident_month)
+Primary, unique, and FK indexes remain present. Only the experiment index changes.
+Index build time (outside query timings): 46.592 ms.
+Rows x loops is approximate because MySQL rounds per-loop row counts. Iterator times include child work; do not sum them into a query total.
+Original experimental index state restored: True
+Same ordered results: True
+Median ratio (first / second): 2.418x
+                          Observed MySQL operators (counts)                          
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ query          ┃ nested loops ┃ hash joins ┃ aggregates ┃ table scans ┃ index ops ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ index-baseline │ 0            │ 0          │ 0          │ 1           │ 0         │
+│ index-indexed  │ 0            │ 0          │ 0          │ 0           │ 1         │
+└────────────────┴──────────────┴────────────┴────────────┴─────────────┴───────────┘
+──────────────────────────────────────────────────────────────────────── index-baseline ────────────────────────────────────────────────────────────────────────
+Retrieve versions with the selected severity and month range.
+SELECT report_id, report_version, entity_id, incident_month, injury_severity
+FROM crash_report
+WHERE injury_severity = 'Serious'
+  AND incident_month >= '2021-07-01'
+  AND incident_month < '2025-07-01'
+ORDER BY incident_month, report_id, report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  crash_report    NULL    ALL     NULL    NULL    NULL    NULL    2360    1.11    Using where; Using filesort
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: crash_report.incident_month, crash_report.report_id, crash_report.report_version  (cost=308 rows=2360) (actual time=0.431..0.432 rows=25 loops=1)
+    -> Filter: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))  (cost=308 rows=2360) (actual time=0.0195..0.427 rows=25 loops=1)
+        -> Table scan on crash_report  (cost=308 rows=2360) (actual time=0.0133..0.364 rows=2295 loops=1)
+
+                                  EXPLAIN: optimizer estimates                                   
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table        ┃ type ┃ key  ┃ rows ┃ filtered ┃ Extra                       ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ crash_report │ ALL  │ NULL │ 2360 │ 1.11     │ Using where; Using filesort │
+└────┴─────────────┴──────────────┴──────┴──────┴──────┴──────────┴─────────────────────────────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                               ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: crash_report.incident_month, crash_report.report_id, crash_report.report_version  │ 2360     │ 25        │ 1     │ 25             │ 0.431    │ 0.432   │
+│   Filter: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month  │ 2360     │ 25        │ 1     │ 25             │ 0.0195   │ 0.427   │
+│ >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))              │          │           │       │                │          │         │
+│     Table scan on crash_report                                                          │ 2360     │ 2295      │ 1     │ 2295           │ 0.0133   │ 0.364   │
+└─────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                      Query results: first 1 of 25 rows                       
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ entity_id ┃ incident_month ┃ injury_severity ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ 30412-2588 │ 1              │ 10        │ 2022-03-01     │ Serious         │
+└────────────┴────────────────┴───────────┴────────────────┴─────────────────┘
+──────────────────────────────────────────────────────────────────────── index-indexed ─────────────────────────────────────────────────────────────────────────
+Retrieve versions with the selected severity and month range.
+SELECT report_id, report_version, entity_id, incident_month, injury_severity
+FROM crash_report
+WHERE injury_severity = 'Serious'
+  AND incident_month >= '2021-07-01'
+  AND incident_month < '2025-07-01'
+ORDER BY incident_month, report_id, report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  crash_report    NULL    range   ix_experiment_severity_month    ix_experiment_severity_month    327     NULL    25      100.0   Using index condition
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Index range scan on crash_report using ix_experiment_severity_month over (injury_severity = 'Serious' AND '2021-07-01' <= incident_month < '2025-07-01'), with index condition: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))  (cost=11.5 rows=25) (actual time=0.00708..0.031 rows=25 loops=1)
+
+                                            EXPLAIN: optimizer estimates                                            
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table        ┃ type  ┃ key                          ┃ rows ┃ filtered ┃ Extra                 ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ crash_report │ range │ ix_experiment_severity_month │ 25   │ 100      │ Using index condition │
+└────┴─────────────┴──────────────┴───────┴──────────────────────────────┴──────┴──────────┴───────────────────────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                               ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Index range scan on crash_report using ix_experiment_severity_month over                │ 25       │ 25        │ 1     │ 25             │ 0.00708  │ 0.031   │
+│ (injury_severity = 'Serious' AND '2021-07-01' <= incident_month < '2025-07-01'), with   │          │           │       │                │          │         │
+│ index condition: ((crash_report.injury_severity = 'Serious') and                        │          │           │       │                │          │         │
+│ (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month <    │          │           │       │                │          │         │
+│ DATE'2025-07-01'))                                                                      │          │           │       │                │          │         │
+└─────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                      Query results: first 1 of 25 rows                       
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ entity_id ┃ incident_month ┃ injury_severity ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ 30412-2588 │ 1              │ 10        │ 2022-03-01     │ Serious         │
+└────────────┴────────────────┴───────────┴────────────────┴─────────────────┘

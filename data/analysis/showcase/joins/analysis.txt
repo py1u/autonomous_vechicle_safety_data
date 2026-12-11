@@ -1,0 +1,158 @@
+MySQL 26.7.0 | nhtsa_demo
+Execute + full fetch timings (ms); summary calculated by DuckDB.
+                          Query performance                           
+┏━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ query         ┃ runs ┃ result_rows ┃ min_ms  ┃ median_ms ┃ max_ms  ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ join-explicit │ 10   │ 2295        │ 9.97917 │ 10.4602   │ 11.183  │
+│ join-implicit │ 10   │ 2295        │ 10.5218 │ 11.0421   │ 11.5806 │
+│ join-no-index │ 10   │ 2295        │ 6.34829 │ 7.59244   │ 8.82054 │
+└───────────────┴──────┴─────────────┴─────────┴───────────┴─────────┘
+The first two queries change explicit JOIN to comma/WHERE syntax.
+The third keeps explicit JOIN and ignores join indexes for this statement only.
+Read the actual operators: SQL join syntax alone does not select the algorithm.
+Nested-loop/hash-join contrast observed: True
+Rows x loops is approximate because MySQL rounds per-loop row counts. Iterator times include child work; do not sum them into a query total.
+Same ordered results: True
+                         Observed MySQL operators (counts)                          
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ query         ┃ nested loops ┃ hash joins ┃ aggregates ┃ table scans ┃ index ops ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ join-explicit │ 1            │ 0          │ 0          │ 0           │ 2         │
+│ join-implicit │ 1            │ 0          │ 0          │ 0           │ 2         │
+│ join-no-index │ 0            │ 1          │ 0          │ 2           │ 0         │
+└───────────────┴──────────────┴────────────┴────────────┴─────────────┴───────────┘
+──────────────────────────────────────────────────────────────────────── join-explicit ─────────────────────────────────────────────────────────────────────────
+Retrieve stored report versions and their reporting entity using explicit JOIN syntax.
+SELECT r.report_id, r.report_version, e.canonical_name, r.incident_month, r.injury_severity
+FROM crash_report r
+JOIN reporting_entity e ON e.entity_id = r.entity_id
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+ORDER BY r.report_id, r.report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  e       NULL    index   PRIMARY uq_entity_name  602     NULL    45      100.0   Using index; Using temporary; Using filesort
+1       SIMPLE  r       NULL    ref     ix_report_entity        ix_report_entity        4       nhtsa_demo.e.entity_id  37      100.0   NULL
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: r.report_id, r.report_version  (actual time=5.73..5.88 rows=2295 loops=1)
+    -> Stream results  (cost=591 rows=1675) (actual time=0.0225..5.15 rows=2295 loops=1)
+        -> Nested loop inner join  (cost=591 rows=1675) (actual time=0.0205..4.32 rows=2295 loops=1)
+            -> Covering index scan on e using uq_entity_name  (cost=4.75 rows=45) (actual time=0.00996..0.0245 rows=45 loops=1)
+            -> Index lookup on r using ix_report_entity (entity_id = e.entity_id)  (cost=9.39 rows=37.2) (actual time=0.00743..0.0923 rows=51 loops=45)
+
+                                              EXPLAIN: optimizer estimates                                              
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type  ┃ key              ┃ rows ┃ filtered ┃ Extra                                        ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ e     │ index │ uq_entity_name   │ 45   │ 100      │ Using index; Using temporary; Using filesort │
+│ 1  │ SIMPLE      │ r     │ ref   │ ix_report_entity │ 37   │ 100      │ NULL                                         │
+└────┴─────────────┴───────┴───────┴──────────────────┴──────┴──────────┴──────────────────────────────────────────────┘
+                                                     EXPLAIN ANALYZE: actual MySQL iterators                                                     
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: r.report_id, r.report_version                                      │ NULL     │ 2295      │ 1     │ 2295           │ 5.73     │ 5.88    │
+│   Stream results                                                         │ 1675     │ 2295      │ 1     │ 2295           │ 0.0225   │ 5.15    │
+│     Nested loop inner join                                               │ 1675     │ 2295      │ 1     │ 2295           │ 0.0205   │ 4.32    │
+│       Covering index scan on e using uq_entity_name                      │ 45       │ 45        │ 1     │ 45             │ 0.00996  │ 0.0245  │
+│       Index lookup on r using ix_report_entity (entity_id = e.entity_id) │ 37.2     │ 51        │ 45    │ 2295           │ 0.00743  │ 0.0923  │
+└──────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                        Query results: first 1 of 2295 rows                        
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ canonical_name ┃ incident_month ┃ injury_severity ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ 10003-2932 │ 1              │ Navistar, Inc. │ 2021-11-01     │ Unknown         │
+└────────────┴────────────────┴────────────────┴────────────────┴─────────────────┘
+──────────────────────────────────────────────────────────────────────── join-implicit ─────────────────────────────────────────────────────────────────────────
+Retrieve the same report versions using comma/WHERE join syntax.
+SELECT r.report_id, r.report_version, e.canonical_name, r.incident_month, r.injury_severity
+FROM crash_report r, reporting_entity e
+WHERE e.entity_id = r.entity_id
+  AND (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+ORDER BY r.report_id, r.report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  e       NULL    index   PRIMARY uq_entity_name  602     NULL    45      100.0   Using index; Using temporary; Using filesort
+1       SIMPLE  r       NULL    ref     ix_report_entity        ix_report_entity        4       nhtsa_demo.e.entity_id  37      100.0   NULL
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: r.report_id, r.report_version  (actual time=5.03..5.2 rows=2295 loops=1)
+    -> Stream results  (cost=591 rows=1675) (actual time=0.00896..4.14 rows=2295 loops=1)
+        -> Nested loop inner join  (cost=591 rows=1675) (actual time=0.00796..3.43 rows=2295 loops=1)
+            -> Covering index scan on e using uq_entity_name  (cost=4.75 rows=45) (actual time=0.00346..0.0159 rows=45 loops=1)
+            -> Index lookup on r using ix_report_entity (entity_id = e.entity_id)  (cost=9.39 rows=37.2) (actual time=0.00394..0.0726 rows=51 loops=45)
+
+                                              EXPLAIN: optimizer estimates                                              
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type  ┃ key              ┃ rows ┃ filtered ┃ Extra                                        ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ e     │ index │ uq_entity_name   │ 45   │ 100      │ Using index; Using temporary; Using filesort │
+│ 1  │ SIMPLE      │ r     │ ref   │ ix_report_entity │ 37   │ 100      │ NULL                                         │
+└────┴─────────────┴───────┴───────┴──────────────────┴──────┴──────────┴──────────────────────────────────────────────┘
+                                                     EXPLAIN ANALYZE: actual MySQL iterators                                                     
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: r.report_id, r.report_version                                      │ NULL     │ 2295      │ 1     │ 2295           │ 5.03     │ 5.2     │
+│   Stream results                                                         │ 1675     │ 2295      │ 1     │ 2295           │ 0.00896  │ 4.14    │
+│     Nested loop inner join                                               │ 1675     │ 2295      │ 1     │ 2295           │ 0.00796  │ 3.43    │
+│       Covering index scan on e using uq_entity_name                      │ 45       │ 45        │ 1     │ 45             │ 0.00346  │ 0.0159  │
+│       Index lookup on r using ix_report_entity (entity_id = e.entity_id) │ 37.2     │ 51        │ 45    │ 2295           │ 0.00394  │ 0.0726  │
+└──────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                        Query results: first 1 of 2295 rows                        
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ canonical_name ┃ incident_month ┃ injury_severity ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ 10003-2932 │ 1              │ Navistar, Inc. │ 2021-11-01     │ Unknown         │
+└────────────┴────────────────┴────────────────┴────────────────┴─────────────────┘
+──────────────────────────────────────────────────────────────────────── join-no-index ─────────────────────────────────────────────────────────────────────────
+Retrieve the same joined versions with join indexes ignored for this statement.
+SELECT r.report_id, r.report_version, e.canonical_name, r.incident_month, r.injury_severity
+FROM crash_report r IGNORE INDEX (ix_report_entity)
+JOIN reporting_entity e IGNORE INDEX (PRIMARY, uq_entity_name) ON e.entity_id = r.entity_id
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+ORDER BY r.report_id, r.report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  e       NULL    ALL     NULL    NULL    NULL    NULL    45      100.0   Using temporary; Using filesort
+1       SIMPLE  r       NULL    ALL     NULL    NULL    NULL    NULL    1675    2.22    Using where; Using join buffer (hash join)
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: r.report_id, r.report_version  (actual time=2.27..2.42 rows=2295 loops=1)
+    -> Stream results  (cost=7622 rows=1675) (actual time=0.0902..1.87 rows=2295 loops=1)
+        -> Inner hash join (r.entity_id = e.entity_id)  (cost=7622 rows=1675) (actual time=0.0881..1.21 rows=2295 loops=1)
+            -> Table scan on r  (cost=1.86 rows=1675) (actual time=0.0552..0.92 rows=2295 loops=1)
+            -> Hash
+                -> Table scan on e  (cost=4.75 rows=45) (actual time=0.00637..0.0173 rows=45 loops=1)
+
+                                      EXPLAIN: optimizer estimates                                       
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type ┃ key  ┃ rows ┃ filtered ┃ Extra                                      ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ e     │ ALL  │ NULL │ 45   │ 100      │ Using temporary; Using filesort            │
+│ 1  │ SIMPLE      │ r     │ ALL  │ NULL │ 1675 │ 2.22     │ Using where; Using join buffer (hash join) │
+└────┴─────────────┴───────┴──────┴──────┴──────┴──────────┴────────────────────────────────────────────┘
+                                        EXPLAIN ANALYZE: actual MySQL iterators                                         
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                       ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: r.report_id, r.report_version             │ NULL     │ 2295      │ 1     │ 2295           │ 2.27     │ 2.42    │
+│   Stream results                                │ 1675     │ 2295      │ 1     │ 2295           │ 0.0902   │ 1.87    │
+│     Inner hash join (r.entity_id = e.entity_id) │ 1675     │ 2295      │ 1     │ 2295           │ 0.0881   │ 1.21    │
+│       Table scan on r                           │ 1675     │ 2295      │ 1     │ 2295           │ 0.0552   │ 0.92    │
+│       Hash                                      │ NULL     │ NULL      │ NULL  │ NULL           │ NULL     │ NULL    │
+│         Table scan on e                         │ 45       │ 45        │ 1     │ 45             │ 0.00637  │ 0.0173  │
+└─────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                        Query results: first 1 of 2295 rows                        
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ canonical_name ┃ incident_month ┃ injury_severity ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ 10003-2932 │ 1              │ Navistar, Inc. │ 2021-11-01     │ Unknown         │
+└────────────┴────────────────┴────────────────┴────────────────┴─────────────────┘

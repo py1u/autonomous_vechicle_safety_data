@@ -1,0 +1,171 @@
+MySQL 26.7.0 | nhtsa_demo
+Execute + full fetch timings (ms); summary calculated by DuckDB.
+                             Query performance                              
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ query               ┃ runs ┃ result_rows ┃ min_ms  ┃ median_ms ┃ max_ms  ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ city-summary        │ 10   │ 87          │ 6.03954 │ 8.38431   │ 11.2067 │
+│ city-summary-window │ 10   │ 87          │ 4.60771 │ 5.02633   │ 7.61521 │
+└─────────────────────┴──────┴─────────────┴─────────┴───────────┴─────────┘
+Same ordered results: True
+Median ratio (first / second): 1.668x
+                            Observed MySQL operators (counts)                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ query               ┃ nested loops ┃ hash joins ┃ aggregates ┃ table scans ┃ index ops ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ city-summary        │ 3            │ 0          │ 2          │ 2           │ 4         │
+│ city-summary-window │ 2            │ 0          │ 2          │ 3           │ 2         │
+└─────────────────────┴──────────────┴────────────┴────────────┴─────────────┴───────────┘
+───────────────────────────────────────────────────────────────────────── city-summary ─────────────────────────────────────────────────────────────────────────
+How do latest report counts vary by city, roadway type, and injury severity?
+SELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,
+       COUNT(*) AS latest_report_count
+FROM latest_crash_report r
+JOIN reporting_entity e ON r.entity_id = e.entity_id
+LEFT JOIN location l ON r.location_id = l.location_id
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR e.canonical_name = NULL)
+  AND ('CA' IS NULL OR l.state_code = 'CA')
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+GROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity
+ORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       PRIMARY l       NULL    ALL     PRIMARY NULL    NULL    NULL    108     10.0    Using where; Using temporary; Using filesort
+1       PRIMARY r       NULL    ref     PRIMARY,ix_report_entity,ix_report_location     ix_report_location      5       nhtsa_demo.l.location_id        15      100.0   NULL
+1       PRIMARY e       NULL    eq_ref  PRIMARY PRIMARY 4       nhtsa_demo.r.entity_id  1       100.0   NULL
+1       PRIMARY <derived3>      NULL    ref     <auto_key0>     <auto_key0>     263     nhtsa_demo.r.report_id,nhtsa_demo.r.report_version      10      100.0   Using index
+3       DERIVED crash_report    NULL    index   PRIMARY,ix_report_entity,ix_report_location,ix_report_batch     PRIMARY 262     NULL    1675    100.0   Using index
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity  (actual time=6.58..6.58 rows=87 loops=1)
+    -> Table scan on <temporary>  (actual time=6.53..6.54 rows=87 loops=1)
+        -> Aggregate using temporary table  (actual time=6.53..6.53 rows=87 loops=1)
+            -> Nested loop inner join  (cost=26185 rows=256413) (actual time=1.79..5.49 rows=1187 loops=1)
+                -> Nested loop inner join  (cost=127 rows=166) (actual time=0.0151..2.47 rows=1457 loops=1)
+                    -> Nested loop inner join  (cost=69.1 rows=166) (actual time=0.014..2.1 rows=1457 loops=1)
+                        -> Filter: ((l.state_code = 'CA') and (l.location_id is not null))  (cost=11.1 rows=10.8) (actual time=0.00571..0.0382 rows=38 loops=1)
+                            -> Table scan on l  (cost=11.1 rows=108) (actual time=0.00358..0.0296 rows=108 loops=1)
+                        -> Index lookup on r using ix_report_location (location_id = l.location_id)  (cost=3.98 rows=15.4) (actual time=0.00452..0.0518 rows=38.3 loops=38)
+                    -> Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)  (cost=0.251 rows=1) (actual time=92.8e-6..120e-6 rows=1 loops=1457)
+                -> Covering index lookup on m using <auto_key0> (report_id = r.report_id, report_version = r.report_version)  (cost=982..984 rows=10) (actual time=0.00185..0.00195 rows=0.815 loops=1457)
+                    -> Materialize  (cost=982..982 rows=1545) (actual time=1.77..1.77 rows=1899 loops=1)
+                        -> Group aggregate: max(crash_report.report_version)  (cost=626 rows=1545) (actual time=0.0257..0.877 rows=1899 loops=1)
+                            -> Covering index scan on crash_report using PRIMARY  (cost=240 rows=1675) (actual time=0.0247..0.609 rows=2295 loops=1)
+
+                                                   EXPLAIN: optimizer estimates                                                   
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table        ┃ type   ┃ key                ┃ rows ┃ filtered ┃ Extra                                        ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ PRIMARY     │ l            │ ALL    │ NULL               │ 108  │ 10       │ Using where; Using temporary; Using filesort │
+│ 1  │ PRIMARY     │ r            │ ref    │ ix_report_location │ 15   │ 100      │ NULL                                         │
+│ 1  │ PRIMARY     │ e            │ eq_ref │ PRIMARY            │ 1    │ 100      │ NULL                                         │
+│ 1  │ PRIMARY     │ <derived3>   │ ref    │ <auto_key0>        │ 10   │ 100      │ Using index                                  │
+│ 3  │ DERIVED     │ crash_report │ index  │ PRIMARY            │ 1675 │ 100      │ Using index                                  │
+└────┴─────────────┴──────────────┴────────┴────────────────────┴──────┴──────────┴──────────────────────────────────────────────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                               ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity          │ NULL     │ 87        │ 1     │ 87             │ 6.58     │ 6.58    │
+│   Table scan on <temporary>                                                             │ NULL     │ 87        │ 1     │ 87             │ 6.53     │ 6.54    │
+│     Aggregate using temporary table                                                     │ NULL     │ 87        │ 1     │ 87             │ 6.53     │ 6.53    │
+│       Nested loop inner join                                                            │ 256413   │ 1187      │ 1     │ 1187           │ 1.79     │ 5.49    │
+│         Nested loop inner join                                                          │ 166      │ 1457      │ 1     │ 1457           │ 0.0151   │ 2.47    │
+│           Nested loop inner join                                                        │ 166      │ 1457      │ 1     │ 1457           │ 0.014    │ 2.1     │
+│             Filter: ((l.state_code = 'CA') and (l.location_id is not null))             │ 10.8     │ 38        │ 1     │ 38             │ 0.00571  │ 0.0382  │
+│               Table scan on l                                                           │ 108      │ 108       │ 1     │ 108            │ 0.00358  │ 0.0296  │
+│             Index lookup on r using ix_report_location (location_id = l.location_id)    │ 15.4     │ 38.3      │ 38    │ 1455.4         │ 0.00452  │ 0.0518  │
+│           Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)          │ 1        │ 1         │ 1457  │ 1457           │ 9.28e-05 │ 0.00012 │
+│         Covering index lookup on m using <auto_key0> (report_id = r.report_id,          │ 10       │ 0.815     │ 1457  │ 1187.45        │ 0.00185  │ 0.00195 │
+│ report_version = r.report_version)                                                      │          │           │       │                │          │         │
+│           Materialize                                                                   │ 1545     │ 1899      │ 1     │ 1899           │ 1.77     │ 1.77    │
+│             Group aggregate: max(crash_report.report_version)                           │ 1545     │ 1899      │ 1     │ 1899           │ 0.0257   │ 0.877   │
+│               Covering index scan on crash_report using PRIMARY                         │ 1675     │ 2295      │ 1     │ 2295           │ 0.0247   │ 0.609   │
+└─────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                            Query results: first 1 of 87 rows                             
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ state_code ┃ city_name     ┃ roadway_type ┃ injury_severity      ┃ latest_report_count ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ CA         │ San Francisco │ Street       │ No Injuries Reported │ 487                 │
+└────────────┴───────────────┴──────────────┴──────────────────────┴─────────────────────┘
+───────────────────────────────────────────────────────────────────── city-summary-window ──────────────────────────────────────────────────────────────────────
+How do latest report counts vary by city, roadway type, and injury severity? (ROW_NUMBER version)
+WITH ranked_reports AS (
+    SELECT c.report_id, c.report_version, c.entity_id, c.location_id,
+           c.incident_month, c.roadway_type, c.injury_severity,
+           ROW_NUMBER() OVER (PARTITION BY report_id ORDER BY report_version DESC) AS version_rank
+    FROM crash_report c
+)
+SELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,
+       COUNT(*) AS latest_report_count
+FROM ranked_reports r
+JOIN reporting_entity e ON r.entity_id = e.entity_id
+LEFT JOIN location l ON r.location_id = l.location_id
+WHERE r.version_rank = 1
+  AND (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR e.canonical_name = NULL)
+  AND ('CA' IS NULL OR l.state_code = 'CA')
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+GROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity
+ORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       PRIMARY l       NULL    ALL     PRIMARY NULL    NULL    NULL    108     10.0    Using where; Using temporary; Using filesort
+1       PRIMARY <derived2>      NULL    ref     <auto_key0>     <auto_key0>     5       nhtsa_demo.l.location_id        26      10.0    Using where
+1       PRIMARY e       NULL    eq_ref  PRIMARY PRIMARY 4       r.entity_id     1       100.0   NULL
+2       DERIVED c       NULL    ALL     NULL    NULL    NULL    NULL    1675    100.0   Using filesort
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity  (actual time=4.54..4.55 rows=87 loops=1)
+    -> Table scan on <temporary>  (actual time=4.5..4.51 rows=87 loops=1)
+        -> Aggregate using temporary table  (actual time=4.5..4.5 rows=87 loops=1)
+            -> Nested loop inner join  (cost=121 rows=28.6) (actual time=3.12..3.76 rows=1187 loops=1)
+                -> Nested loop inner join  (cost=111 rows=28.6) (actual time=3.11..3.49 rows=1187 loops=1)
+                    -> Filter: ((l.state_code = 'CA') and (l.location_id is not null))  (cost=11.1 rows=10.8) (actual time=0.00492..0.0291 rows=38 loops=1)
+                        -> Table scan on l  (cost=11.1 rows=108) (actual time=0.00296..0.0235 rows=108 loops=1)
+                    -> Filter: (r.version_rank = 1)  (cost=6.64 rows=2.65) (actual time=0.0825..0.0897 rows=31.2 loops=38)
+                        -> Index lookup on r using <auto_key0> (location_id = l.location_id)  (cost=386..393 rows=26.5) (actual time=0.0824..0.0879 rows=38.3 loops=38)
+                            -> Materialize CTE ranked_reports  (cost=386..386 rows=1675) (actual time=3.11..3.11 rows=2295 loops=1)
+                                -> Window aggregate: row_number() OVER (PARTITION BY c.report_id ORDER BY c.report_version desc )   (cost=0 rows=1675) (actual time=1.03..1.83 rows=2295 loops=1)
+                                    -> Sort: c.report_id, c.report_version DESC  (cost=240 rows=1675) (actual time=1.02..1.15 rows=2295 loops=1)
+                                        -> Table scan on c  (cost=240 rows=1675) (actual time=0.023..0.691 rows=2295 loops=1)
+                -> Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)  (cost=0.253 rows=1) (actual time=81.3e-6..105e-6 rows=1 loops=1187)
+
+                                              EXPLAIN: optimizer estimates                                               
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table      ┃ type   ┃ key         ┃ rows ┃ filtered ┃ Extra                                        ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1  │ PRIMARY     │ l          │ ALL    │ NULL        │ 108  │ 10       │ Using where; Using temporary; Using filesort │
+│ 1  │ PRIMARY     │ <derived2> │ ref    │ <auto_key0> │ 26   │ 10       │ Using where                                  │
+│ 1  │ PRIMARY     │ e          │ eq_ref │ PRIMARY     │ 1    │ 100      │ NULL                                         │
+│ 2  │ DERIVED     │ c          │ ALL    │ NULL        │ 1675 │ 100      │ Using filesort                               │
+└────┴─────────────┴────────────┴────────┴─────────────┴──────┴──────────┴──────────────────────────────────────────────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━┓
+┃ Operation                                                                              ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━┩
+│ Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity         │ NULL     │ 87        │ 1     │ 87             │ 4.54     │ 4.55     │
+│   Table scan on <temporary>                                                            │ NULL     │ 87        │ 1     │ 87             │ 4.5      │ 4.51     │
+│     Aggregate using temporary table                                                    │ NULL     │ 87        │ 1     │ 87             │ 4.5      │ 4.5      │
+│       Nested loop inner join                                                           │ 28.6     │ 1187      │ 1     │ 1187           │ 3.12     │ 3.76     │
+│         Nested loop inner join                                                         │ 28.6     │ 1187      │ 1     │ 1187           │ 3.11     │ 3.49     │
+│           Filter: ((l.state_code = 'CA') and (l.location_id is not null))              │ 10.8     │ 38        │ 1     │ 38             │ 0.00492  │ 0.0291   │
+│             Table scan on l                                                            │ 108      │ 108       │ 1     │ 108            │ 0.00296  │ 0.0235   │
+│           Filter: (r.version_rank = 1)                                                 │ 2.65     │ 31.2      │ 38    │ 1185.6         │ 0.0825   │ 0.0897   │
+│             Index lookup on r using <auto_key0> (location_id = l.location_id)          │ 26.5     │ 38.3      │ 38    │ 1455.4         │ 0.0824   │ 0.0879   │
+│               Materialize CTE ranked_reports                                           │ 1675     │ 2295      │ 1     │ 2295           │ 3.11     │ 3.11     │
+│                 Window aggregate: row_number() OVER (PARTITION BY c.report_id ORDER BY │ 1675     │ 2295      │ 1     │ 2295           │ 1.03     │ 1.83     │
+│ c.report_version desc )                                                                │          │           │       │                │          │          │
+│                   Sort: c.report_id, c.report_version DESC                             │ 1675     │ 2295      │ 1     │ 2295           │ 1.02     │ 1.15     │
+│                     Table scan on c                                                    │ 1675     │ 2295      │ 1     │ 2295           │ 0.023    │ 0.691    │
+│         Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)           │ 1        │ 1         │ 1187  │ 1187           │ 8.13e-05 │ 0.000105 │
+└────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴──────────┘
+                            Query results: first 1 of 87 rows                             
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ state_code ┃ city_name     ┃ roadway_type ┃ injury_severity      ┃ latest_report_count ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ CA         │ San Francisco │ Street       │ No Injuries Reported │ 487                 │
+└────────────┴───────────────┴──────────────┴──────────────────────┴─────────────────────┘

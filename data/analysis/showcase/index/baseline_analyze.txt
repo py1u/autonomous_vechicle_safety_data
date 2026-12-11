@@ -1,0 +1,4 @@
+-> Sort: crash_report.incident_month, crash_report.report_id, crash_report.report_version  (cost=308 rows=2360) (actual time=0.431..0.432 rows=25 loops=1)
+    -> Filter: ((crash_report.injury_severity = 'Serious') and (crash_report.incident_month >= DATE'2021-07-01') and (crash_report.incident_month < DATE'2025-07-01'))  (cost=308 rows=2360) (actual time=0.0195..0.427 rows=25 loops=1)
+        -> Table scan on crash_report  (cost=308 rows=2360) (actual time=0.0133..0.364 rows=2295 loops=1)
+

@@ -1,0 +1,5 @@
+-> Sort: r.report_id, r.report_version  (actual time=5.73..5.88 rows=2295 loops=1)
+    -> Stream results  (cost=591 rows=1675) (actual time=0.0225..5.15 rows=2295 loops=1)
+        -> Nested loop inner join  (cost=591 rows=1675) (actual time=0.0205..4.32 rows=2295 loops=1)
+            -> Covering index scan on e using uq_entity_name  (cost=4.75 rows=45) (actual time=0.00996..0.0245 rows=45 loops=1)
+            -> Index lookup on r using ix_report_entity (entity_id = e.entity_id)  (cost=9.39 rows=37.2) (actual time=0.00743..0.0923 rows=51 loops=45)

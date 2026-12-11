@@ -1,0 +1,150 @@
+MySQL 26.7.0 | nhtsa_demo
+Execute + full fetch timings (ms); summary calculated by DuckDB.
+                          Query performance                           
+┏━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ query         ┃ runs ┃ result_rows ┃ min_ms  ┃ median_ms ┃ max_ms  ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ report-detail │ 10   │ 2295        │ 6.28979 │ 6.47298   │ 6.86458 │
+│ report-totals │ 10   │ 1           │ 2.46704 │ 2.68783   │ 3.45321 │
+│ report-groups │ 10   │ 375         │ 3.73879 │ 3.96542   │ 4.19642 │
+└───────────────┴──────┴─────────────┴─────────┴───────────┴─────────┘
+All three queries select the same stored versions with the same filters.
+Output changes from detail rows to one total row to entity/month groups.
+COUNT, COUNT(DISTINCT), SUM(CASE), MIN, and MAX expose aggregation work.
+Different result shapes are expected here; this is a granularity comparison.
+Rows x loops is approximate because MySQL rounds per-loop row counts. Iterator times include child work; do not sum them into a query total.
+                        Input and output granularity                         
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┓
+┃ query         ┃ grain                      ┃ input versions ┃ output rows ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━┩
+│ report-detail │ one stored report version  │ 2295           │ 2295        │
+│ report-totals │ all selected versions      │ 2295           │ 1           │
+│ report-groups │ entity ID / incident month │ 2295           │ 375         │
+└───────────────┴────────────────────────────┴────────────────┴─────────────┘
+Grouped counts reconcile with detail rows: True
+Same ordered results: False
+                         Observed MySQL operators (counts)                          
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ query         ┃ nested loops ┃ hash joins ┃ aggregates ┃ table scans ┃ index ops ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ report-detail │ 0            │ 0          │ 0          │ 1           │ 0         │
+│ report-totals │ 0            │ 0          │ 1          │ 1           │ 0         │
+│ report-groups │ 0            │ 0          │ 1          │ 1           │ 0         │
+└───────────────┴──────────────┴────────────┴────────────┴─────────────┴───────────┘
+──────────────────────────────────────────────────────────────────────── report-detail ─────────────────────────────────────────────────────────────────────────
+Inspect individual stored report versions before aggregation.
+SELECT r.report_id, r.report_version, r.entity_id, r.incident_month, r.injury_severity
+FROM crash_report r
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+ORDER BY r.entity_id, r.incident_month, r.report_id, r.report_version;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  r       NULL    ALL     NULL    NULL    NULL    NULL    1675    100.0   Using filesort
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Sort: r.entity_id, r.incident_month, r.report_id, r.report_version  (cost=240 rows=1675) (actual time=1.86..2 rows=2295 loops=1)
+    -> Table scan on r  (cost=240 rows=1675) (actual time=0.0484..1.09 rows=2295 loops=1)
+
+                        EXPLAIN: optimizer estimates                         
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type ┃ key  ┃ rows ┃ filtered ┃ Extra          ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ r     │ ALL  │ NULL │ 1675 │ 100      │ Using filesort │
+└────┴─────────────┴───────┴──────┴──────┴──────┴──────────┴────────────────┘
+                                                  EXPLAIN ANALYZE: actual MySQL iterators                                                  
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                          ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Sort: r.entity_id, r.incident_month, r.report_id, r.report_version │ 1675     │ 2295      │ 1     │ 2295           │ 1.86     │ 2       │
+│   Table scan on r                                                  │ 1675     │ 2295      │ 1     │ 2295           │ 0.0484   │ 1.09    │
+└────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                        Query results: first 1 of 2295 rows                        
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┓
+┃ report_id  ┃ report_version ┃ entity_id ┃ incident_month ┃ injury_severity      ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━┩
+│ 30630-6900 │ 1              │ 1         │ 2023-12-01     │ No Injuries Reported │
+└────────────┴────────────────┴───────────┴────────────────┴──────────────────────┘
+──────────────────────────────────────────────────────────────────────── report-totals ─────────────────────────────────────────────────────────────────────────
+Summarize the selected stored report versions in one aggregate row.
+SELECT COUNT(*) AS report_versions,
+       COUNT(DISTINCT r.report_id) AS distinct_reports,
+       SUM(CASE WHEN r.injury_severity IN ('Serious', 'Fatality') THEN 1 ELSE 0 END) AS serious_or_fatal_versions,
+       MIN(r.incident_month) AS first_month,
+       MAX(r.incident_month) AS last_month
+FROM crash_report r
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL);
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  r       NULL    ALL     NULL    NULL    NULL    NULL    1675    100.0   NULL
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Aggregate: count(0), count(distinct r.report_id), sum((case when (r.injury_severity in ('Serious','Fatality')) then 1 else 0 end)), min(r.incident_month), max(r.incident_month)  (cost=626 rows=1) (actual time=2.1..2.1 rows=1 loops=1)
+    -> Table scan on r  (cost=240 rows=1675) (actual time=0.033..1.01 rows=2295 loops=1)
+
+                    EXPLAIN: optimizer estimates                    
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type ┃ key  ┃ rows ┃ filtered ┃ Extra ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━┩
+│ 1  │ SIMPLE      │ r     │ ALL  │ NULL │ 1675 │ 100      │ NULL  │
+└────┴─────────────┴───────┴──────┴──────┴──────┴──────────┴───────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                               ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Aggregate: count(0), count(distinct r.report_id), sum((case when (r.injury_severity in  │ 1        │ 1         │ 1     │ 1              │ 2.1      │ 2.1     │
+│ ('Serious','Fatality')) then 1 else 0 end)), min(r.incident_month),                     │          │           │       │                │          │         │
+│ max(r.incident_month)                                                                   │          │           │       │                │          │         │
+│   Table scan on r                                                                       │ 1675     │ 2295      │ 1     │ 2295           │ 0.033    │ 1.01    │
+└─────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                              Query results: first 1 of 1 rows                               
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━┓
+┃ report_versions ┃ distinct_reports ┃ serious_or_fatal_versions ┃ first_month ┃ last_month ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━┩
+│ 2295            │ 1899             │ 29                        │ 2021-07-01  │ 2025-06-01 │
+└─────────────────┴──────────────────┴───────────────────────────┴─────────────┴────────────┘
+──────────────────────────────────────────────────────────────────────── report-groups ─────────────────────────────────────────────────────────────────────────
+Group stored report versions by reporting entity ID and incident month.
+SELECT r.entity_id, r.incident_month,
+       COUNT(*) AS report_versions,
+       COUNT(DISTINCT r.report_id) AS distinct_reports,
+       SUM(CASE WHEN r.injury_severity IN ('Serious', 'Fatality') THEN 1 ELSE 0 END) AS serious_or_fatal_versions
+FROM crash_report r
+WHERE (NULL IS NULL OR r.incident_month >= NULL)
+  AND (NULL IS NULL OR r.incident_month < NULL)
+  AND (NULL IS NULL OR r.injury_severity = NULL)
+GROUP BY r.entity_id, r.incident_month
+ORDER BY r.entity_id, r.incident_month;
+
+Raw EXPLAIN FORMAT=TRADITIONAL (tab-separated):
+id      select_type     table   partitions      type    possible_keys   key     key_len ref     rows    filtered        Extra
+1       SIMPLE  r       NULL    ALL     NULL    NULL    NULL    NULL    1675    100.0   Using filesort
+Raw EXPLAIN ANALYZE FORMAT=TREE:
+-> Group aggregate: count(0), count(distinct r.report_id), sum((case when (r.injury_severity in ('Serious','Fatality')) then 1 else 0 end))  (cost=626 rows=541) (actual time=1.51..2.55 rows=375 loops=1)
+    -> Sort: r.entity_id, r.incident_month  (cost=240 rows=1675) (actual time=1.51..1.67 rows=2295 loops=1)
+        -> Table scan on r  (cost=240 rows=1675) (actual time=0.0422..1.11 rows=2295 loops=1)
+
+                        EXPLAIN: optimizer estimates                         
+┏━━━━┳━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
+┃ id ┃ select_type ┃ table ┃ type ┃ key  ┃ rows ┃ filtered ┃ Extra          ┃
+┡━━━━╇━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
+│ 1  │ SIMPLE      │ r     │ ALL  │ NULL │ 1675 │ 100      │ Using filesort │
+└────┴─────────────┴───────┴──────┴──────┴──────┴──────────┴────────────────┘
+                                                            EXPLAIN ANALYZE: actual MySQL iterators                                                             
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
+┃ Operation                                                                               ┃ Est rows ┃ Rows/loop ┃ Loops ┃ Rows x loops ~ ┃ First ms ┃ Last ms ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ Group aggregate: count(0), count(distinct r.report_id), sum((case when                  │ 541      │ 375       │ 1     │ 375            │ 1.51     │ 2.55    │
+│ (r.injury_severity in ('Serious','Fatality')) then 1 else 0 end))                       │          │           │       │                │          │         │
+│   Sort: r.entity_id, r.incident_month                                                   │ 1675     │ 2295      │ 1     │ 2295           │ 1.51     │ 1.67    │
+│     Table scan on r                                                                     │ 1675     │ 2295      │ 1     │ 2295           │ 0.0422   │ 1.11    │
+└─────────────────────────────────────────────────────────────────────────────────────────┴──────────┴───────────┴───────┴────────────────┴──────────┴─────────┘
+                              Query results: first 1 of 375 rows                               
+┏━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ entity_id ┃ incident_month ┃ report_versions ┃ distinct_reports ┃ serious_or_fatal_versions ┃
+┡━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1         │ 2023-12-01     │ 1               │ 1                │ 0                         │
+└───────────┴────────────────┴─────────────────┴──────────────────┴───────────────────────────┘

@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1,
+    "select_type": "SIMPLE",
+    "table": "crash_report",
+    "partitions": null,
+    "type": "range",
+    "possible_keys": "ix_experiment_severity_month",
+    "key": "ix_experiment_severity_month",
+    "key_len": "327",
+    "ref": null,
+    "rows": 25,
+    "filtered": 100.0,
+    "Extra": "Using index condition"
+  }
+]

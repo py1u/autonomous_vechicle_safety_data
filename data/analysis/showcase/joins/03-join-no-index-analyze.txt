@@ -1,0 +1,6 @@
+-> Sort: r.report_id, r.report_version  (actual time=2.27..2.42 rows=2295 loops=1)
+    -> Stream results  (cost=7622 rows=1675) (actual time=0.0902..1.87 rows=2295 loops=1)
+        -> Inner hash join (r.entity_id = e.entity_id)  (cost=7622 rows=1675) (actual time=0.0881..1.21 rows=2295 loops=1)
+            -> Table scan on r  (cost=1.86 rows=1675) (actual time=0.0552..0.92 rows=2295 loops=1)
+            -> Hash
+                -> Table scan on e  (cost=4.75 rows=45) (actual time=0.00637..0.0173 rows=45 loops=1)

@@ -1,0 +1,1745 @@
+{
+  "created_at": "2026-12-10T23:03:57.926143+00:00",
+  "server_version": "26.7.0",
+  "database_name": "nhtsa_demo",
+  "plan_source": "MySQL",
+  "summary_engine": "DuckDB",
+  "plan_mode": "both",
+  "timing": "One warm-up, then execute plus full fetch; plans and formatting are excluded. Queries run sequentially.",
+  "summary": [
+    {
+      "query": "city-summary",
+      "runs": 10,
+      "result_rows": 87,
+      "min_ms": 6.03954098187387,
+      "median_ms": 8.384312503039837,
+      "max_ms": 11.206707917153835
+    },
+    {
+      "query": "city-summary-window",
+      "runs": 10,
+      "result_rows": 87,
+      "min_ms": 4.6077079605311155,
+      "median_ms": 5.026333499699831,
+      "max_ms": 7.615208858624101
+    }
+  ],
+  "queries": [
+    {
+      "name": "city-summary",
+      "question": "How do latest report counts vary by city, roadway type, and injury severity?",
+      "sql": "SELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,\n       COUNT(*) AS latest_report_count\nFROM latest_crash_report r\nJOIN reporting_entity e ON r.entity_id = e.entity_id\nLEFT JOIN location l ON r.location_id = l.location_id\nWHERE (%(from_month)s IS NULL OR r.incident_month >= %(from_month)s)\n  AND (%(to_month)s IS NULL OR r.incident_month < %(to_month)s)\n  AND (%(entity)s IS NULL OR e.canonical_name = %(entity)s)\n  AND (%(state)s IS NULL OR l.state_code = %(state)s)\n  AND (%(severity)s IS NULL OR r.injury_severity = %(severity)s)\nGROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity\nORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;\n",
+      "bound_sql": "SELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,\n       COUNT(*) AS latest_report_count\nFROM latest_crash_report r\nJOIN reporting_entity e ON r.entity_id = e.entity_id\nLEFT JOIN location l ON r.location_id = l.location_id\nWHERE (NULL IS NULL OR r.incident_month >= NULL)\n  AND (NULL IS NULL OR r.incident_month < NULL)\n  AND (NULL IS NULL OR e.canonical_name = NULL)\n  AND ('CA' IS NULL OR l.state_code = 'CA')\n  AND (NULL IS NULL OR r.injury_severity = NULL)\nGROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity\nORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;\n",
+      "parameters": {
+        "from_month": null,
+        "to_month": null,
+        "entity": null,
+        "state": "CA",
+        "severity": null,
+        "report_id": null,
+        "version": null
+      },
+      "durations_seconds": [
+        0.010292667197063565,
+        0.008775667054578662,
+        0.010675041005015373,
+        0.011206707917153835,
+        0.007453209022060037,
+        0.007543457904830575,
+        0.008171374909579754,
+        0.00859725009649992,
+        0.0065418328158557415,
+        0.00603954098187387
+      ],
+      "median_seconds": 0.008384312503039837,
+      "returned_rows": 87,
+      "explain": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "l",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": "PRIMARY",
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 108,
+          "filtered": 10.0,
+          "Extra": "Using where; Using temporary; Using filesort"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "r",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "PRIMARY,ix_report_entity,ix_report_location",
+          "key": "ix_report_location",
+          "key_len": "5",
+          "ref": "nhtsa_demo.l.location_id",
+          "rows": 15,
+          "filtered": 100.0,
+          "Extra": null
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "e",
+          "partitions": null,
+          "type": "eq_ref",
+          "possible_keys": "PRIMARY",
+          "key": "PRIMARY",
+          "key_len": "4",
+          "ref": "nhtsa_demo.r.entity_id",
+          "rows": 1,
+          "filtered": 100.0,
+          "Extra": null
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "<derived3>",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "<auto_key0>",
+          "key": "<auto_key0>",
+          "key_len": "263",
+          "ref": "nhtsa_demo.r.report_id,nhtsa_demo.r.report_version",
+          "rows": 10,
+          "filtered": 100.0,
+          "Extra": "Using index"
+        },
+        {
+          "id": 3,
+          "select_type": "DERIVED",
+          "table": "crash_report",
+          "partitions": null,
+          "type": "index",
+          "possible_keys": "PRIMARY,ix_report_entity,ix_report_location,ix_report_batch",
+          "key": "PRIMARY",
+          "key_len": "262",
+          "ref": null,
+          "rows": 1675,
+          "filtered": 100.0,
+          "Extra": "Using index"
+        }
+      ],
+      "explain_analyze": "-> Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity  (actual time=6.58..6.58 rows=87 loops=1)\n    -> Table scan on <temporary>  (actual time=6.53..6.54 rows=87 loops=1)\n        -> Aggregate using temporary table  (actual time=6.53..6.53 rows=87 loops=1)\n            -> Nested loop inner join  (cost=26185 rows=256413) (actual time=1.79..5.49 rows=1187 loops=1)\n                -> Nested loop inner join  (cost=127 rows=166) (actual time=0.0151..2.47 rows=1457 loops=1)\n                    -> Nested loop inner join  (cost=69.1 rows=166) (actual time=0.014..2.1 rows=1457 loops=1)\n                        -> Filter: ((l.state_code = 'CA') and (l.location_id is not null))  (cost=11.1 rows=10.8) (actual time=0.00571..0.0382 rows=38 loops=1)\n                            -> Table scan on l  (cost=11.1 rows=108) (actual time=0.00358..0.0296 rows=108 loops=1)\n                        -> Index lookup on r using ix_report_location (location_id = l.location_id)  (cost=3.98 rows=15.4) (actual time=0.00452..0.0518 rows=38.3 loops=38)\n                    -> Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)  (cost=0.251 rows=1) (actual time=92.8e-6..120e-6 rows=1 loops=1457)\n                -> Covering index lookup on m using <auto_key0> (report_id = r.report_id, report_version = r.report_version)  (cost=982..984 rows=10) (actual time=0.00185..0.00195 rows=0.815 loops=1457)\n                    -> Materialize  (cost=982..982 rows=1545) (actual time=1.77..1.77 rows=1899 loops=1)\n                        -> Group aggregate: max(crash_report.report_version)  (cost=626 rows=1545) (actual time=0.0257..0.877 rows=1899 loops=1)\n                            -> Covering index scan on crash_report using PRIMARY  (cost=240 rows=1675) (actual time=0.0247..0.609 rows=2295 loops=1)\n",
+      "results": [
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 487
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 327
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 78
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 35
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 33
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 30
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 16
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Unknown",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Culver City",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Unknown",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Beverly Hills",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Moderate",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Serious",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Fremont",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Palo Alto",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Inglewood",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Serious",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Moderate",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "Minor",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Marina Del Rey",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Palo Alto",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Bruno",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Minor",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "between Hayward and Union City",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Brisbane",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Commerce",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Culver City",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Downey",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Emeryville",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Foster City",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Fremont",
+          "roadway_type": "Unknown",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Gardena",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Irvine",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Las Vegas",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Serious",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Traffic Circle",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Martinez",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Menlo Park",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Milpitas",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Milpitas",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Phoenix",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Portola Valley",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Bernardino",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Fatality",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Unknown",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Mateo",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Traffic Circle",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "South San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Spring Valley",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Sunnyvale",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Sunol",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Tustin",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Valencia",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        }
+      ],
+      "operators": [
+        {
+          "operation": "Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity",
+          "depth": 0,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 6.58,
+          "last_row_ms": 6.58
+        },
+        {
+          "operation": "  Table scan on <temporary>",
+          "depth": 1,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 6.53,
+          "last_row_ms": 6.54
+        },
+        {
+          "operation": "    Aggregate using temporary table",
+          "depth": 2,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 6.53,
+          "last_row_ms": 6.53
+        },
+        {
+          "operation": "      Nested loop inner join",
+          "depth": 3,
+          "estimated_rows": 256413.0,
+          "actual_rows_per_loop": 1187.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1187.0,
+          "first_row_ms": 1.79,
+          "last_row_ms": 5.49
+        },
+        {
+          "operation": "        Nested loop inner join",
+          "depth": 4,
+          "estimated_rows": 166.0,
+          "actual_rows_per_loop": 1457.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1457.0,
+          "first_row_ms": 0.0151,
+          "last_row_ms": 2.47
+        },
+        {
+          "operation": "          Nested loop inner join",
+          "depth": 5,
+          "estimated_rows": 166.0,
+          "actual_rows_per_loop": 1457.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1457.0,
+          "first_row_ms": 0.014,
+          "last_row_ms": 2.1
+        },
+        {
+          "operation": "            Filter: ((l.state_code = 'CA') and (l.location_id is not null))",
+          "depth": 6,
+          "estimated_rows": 10.8,
+          "actual_rows_per_loop": 38.0,
+          "loops": 1,
+          "rows_all_loops_approx": 38.0,
+          "first_row_ms": 0.00571,
+          "last_row_ms": 0.0382
+        },
+        {
+          "operation": "              Table scan on l",
+          "depth": 7,
+          "estimated_rows": 108.0,
+          "actual_rows_per_loop": 108.0,
+          "loops": 1,
+          "rows_all_loops_approx": 108.0,
+          "first_row_ms": 0.00358,
+          "last_row_ms": 0.0296
+        },
+        {
+          "operation": "            Index lookup on r using ix_report_location (location_id = l.location_id)",
+          "depth": 6,
+          "estimated_rows": 15.4,
+          "actual_rows_per_loop": 38.3,
+          "loops": 38,
+          "rows_all_loops_approx": 1455.3999999999999,
+          "first_row_ms": 0.00452,
+          "last_row_ms": 0.0518
+        },
+        {
+          "operation": "          Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)",
+          "depth": 5,
+          "estimated_rows": 1.0,
+          "actual_rows_per_loop": 1.0,
+          "loops": 1457,
+          "rows_all_loops_approx": 1457.0,
+          "first_row_ms": 9.28e-05,
+          "last_row_ms": 0.00012
+        },
+        {
+          "operation": "        Covering index lookup on m using <auto_key0> (report_id = r.report_id, report_version = r.report_version)",
+          "depth": 4,
+          "estimated_rows": 10.0,
+          "actual_rows_per_loop": 0.815,
+          "loops": 1457,
+          "rows_all_loops_approx": 1187.455,
+          "first_row_ms": 0.00185,
+          "last_row_ms": 0.00195
+        },
+        {
+          "operation": "          Materialize",
+          "depth": 5,
+          "estimated_rows": 1545.0,
+          "actual_rows_per_loop": 1899.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1899.0,
+          "first_row_ms": 1.77,
+          "last_row_ms": 1.77
+        },
+        {
+          "operation": "            Group aggregate: max(crash_report.report_version)",
+          "depth": 6,
+          "estimated_rows": 1545.0,
+          "actual_rows_per_loop": 1899.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1899.0,
+          "first_row_ms": 0.0257,
+          "last_row_ms": 0.877
+        },
+        {
+          "operation": "              Covering index scan on crash_report using PRIMARY",
+          "depth": 7,
+          "estimated_rows": 1675.0,
+          "actual_rows_per_loop": 2295.0,
+          "loops": 1,
+          "rows_all_loops_approx": 2295.0,
+          "first_row_ms": 0.0247,
+          "last_row_ms": 0.609
+        }
+      ]
+    },
+    {
+      "name": "city-summary-window",
+      "question": "How do latest report counts vary by city, roadway type, and injury severity? (ROW_NUMBER version)",
+      "sql": "WITH ranked_reports AS (\n    SELECT c.report_id, c.report_version, c.entity_id, c.location_id,\n           c.incident_month, c.roadway_type, c.injury_severity,\n           ROW_NUMBER() OVER (PARTITION BY report_id ORDER BY report_version DESC) AS version_rank\n    FROM crash_report c\n)\nSELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,\n       COUNT(*) AS latest_report_count\nFROM ranked_reports r\nJOIN reporting_entity e ON r.entity_id = e.entity_id\nLEFT JOIN location l ON r.location_id = l.location_id\nWHERE r.version_rank = 1\n  AND (%(from_month)s IS NULL OR r.incident_month >= %(from_month)s)\n  AND (%(to_month)s IS NULL OR r.incident_month < %(to_month)s)\n  AND (%(entity)s IS NULL OR e.canonical_name = %(entity)s)\n  AND (%(state)s IS NULL OR l.state_code = %(state)s)\n  AND (%(severity)s IS NULL OR r.injury_severity = %(severity)s)\nGROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity\nORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;\n",
+      "bound_sql": "WITH ranked_reports AS (\n    SELECT c.report_id, c.report_version, c.entity_id, c.location_id,\n           c.incident_month, c.roadway_type, c.injury_severity,\n           ROW_NUMBER() OVER (PARTITION BY report_id ORDER BY report_version DESC) AS version_rank\n    FROM crash_report c\n)\nSELECT l.state_code, l.city_name, r.roadway_type, r.injury_severity,\n       COUNT(*) AS latest_report_count\nFROM ranked_reports r\nJOIN reporting_entity e ON r.entity_id = e.entity_id\nLEFT JOIN location l ON r.location_id = l.location_id\nWHERE r.version_rank = 1\n  AND (NULL IS NULL OR r.incident_month >= NULL)\n  AND (NULL IS NULL OR r.incident_month < NULL)\n  AND (NULL IS NULL OR e.canonical_name = NULL)\n  AND ('CA' IS NULL OR l.state_code = 'CA')\n  AND (NULL IS NULL OR r.injury_severity = NULL)\nGROUP BY l.state_code, l.city_name, r.roadway_type, r.injury_severity\nORDER BY latest_report_count DESC, l.state_code, l.city_name, r.roadway_type, r.injury_severity;\n",
+      "parameters": {
+        "from_month": null,
+        "to_month": null,
+        "entity": null,
+        "state": "CA",
+        "severity": null,
+        "report_id": null,
+        "version": null
+      },
+      "durations_seconds": [
+        0.007615208858624101,
+        0.00566104194149375,
+        0.005346166901290417,
+        0.005114041967317462,
+        0.005367083940654993,
+        0.004878374980762601,
+        0.0049386250320822,
+        0.0046706669963896275,
+        0.0046077079605311155,
+        0.004610375035554171
+      ],
+      "median_seconds": 0.005026333499699831,
+      "returned_rows": 87,
+      "explain": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "l",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": "PRIMARY",
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 108,
+          "filtered": 10.0,
+          "Extra": "Using where; Using temporary; Using filesort"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "<derived2>",
+          "partitions": null,
+          "type": "ref",
+          "possible_keys": "<auto_key0>",
+          "key": "<auto_key0>",
+          "key_len": "5",
+          "ref": "nhtsa_demo.l.location_id",
+          "rows": 26,
+          "filtered": 10.0,
+          "Extra": "Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "e",
+          "partitions": null,
+          "type": "eq_ref",
+          "possible_keys": "PRIMARY",
+          "key": "PRIMARY",
+          "key_len": "4",
+          "ref": "r.entity_id",
+          "rows": 1,
+          "filtered": 100.0,
+          "Extra": null
+        },
+        {
+          "id": 2,
+          "select_type": "DERIVED",
+          "table": "c",
+          "partitions": null,
+          "type": "ALL",
+          "possible_keys": null,
+          "key": null,
+          "key_len": null,
+          "ref": null,
+          "rows": 1675,
+          "filtered": 100.0,
+          "Extra": "Using filesort"
+        }
+      ],
+      "explain_analyze": "-> Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity  (actual time=4.54..4.55 rows=87 loops=1)\n    -> Table scan on <temporary>  (actual time=4.5..4.51 rows=87 loops=1)\n        -> Aggregate using temporary table  (actual time=4.5..4.5 rows=87 loops=1)\n            -> Nested loop inner join  (cost=121 rows=28.6) (actual time=3.12..3.76 rows=1187 loops=1)\n                -> Nested loop inner join  (cost=111 rows=28.6) (actual time=3.11..3.49 rows=1187 loops=1)\n                    -> Filter: ((l.state_code = 'CA') and (l.location_id is not null))  (cost=11.1 rows=10.8) (actual time=0.00492..0.0291 rows=38 loops=1)\n                        -> Table scan on l  (cost=11.1 rows=108) (actual time=0.00296..0.0235 rows=108 loops=1)\n                    -> Filter: (r.version_rank = 1)  (cost=6.64 rows=2.65) (actual time=0.0825..0.0897 rows=31.2 loops=38)\n                        -> Index lookup on r using <auto_key0> (location_id = l.location_id)  (cost=386..393 rows=26.5) (actual time=0.0824..0.0879 rows=38.3 loops=38)\n                            -> Materialize CTE ranked_reports  (cost=386..386 rows=1675) (actual time=3.11..3.11 rows=2295 loops=1)\n                                -> Window aggregate: row_number() OVER (PARTITION BY c.report_id ORDER BY c.report_version desc )   (cost=0 rows=1675) (actual time=1.03..1.83 rows=2295 loops=1)\n                                    -> Sort: c.report_id, c.report_version DESC  (cost=240 rows=1675) (actual time=1.02..1.15 rows=2295 loops=1)\n                                        -> Table scan on c  (cost=240 rows=1675) (actual time=0.023..0.691 rows=2295 loops=1)\n                -> Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)  (cost=0.253 rows=1) (actual time=81.3e-6..105e-6 rows=1 loops=1187)\n",
+      "results": [
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 487
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 327
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 78
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 35
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 33
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 30
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 16
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Unknown",
+          "latest_report_count": 8
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Culver City",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Unknown",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 7
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Beverly Hills",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Moderate",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 6
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Intersection",
+          "injury_severity": "Serious",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 5
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Fremont",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Palo Alto",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 4
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Inglewood",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Serious",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 3
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Moderate",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "Minor",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Marina Del Rey",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Mountain View",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Palo Alto",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Bruno",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Minor",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 2
+        },
+        {
+          "state_code": "CA",
+          "city_name": "between Hayward and Union City",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Brisbane",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Commerce",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Culver City",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Intersection",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Daly City",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Downey",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Emeryville",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Foster City",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Fremont",
+          "roadway_type": "Unknown",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Gardena",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Irvine",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Las Vegas",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Serious",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Intersection",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Street",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Los Angeles",
+          "roadway_type": "Traffic Circle",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Martinez",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Menlo Park",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Milpitas",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Milpitas",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Phoenix",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Portola Valley",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Bernardino",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "Unknown",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "Fatality",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Francisco",
+          "roadway_type": "Unknown",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Jose",
+          "roadway_type": "Street",
+          "injury_severity": "Moderate",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "San Mateo",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Clara",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Santa Monica",
+          "roadway_type": "Traffic Circle",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "South San Francisco",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Spring Valley",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Sunnyvale",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Sunol",
+          "roadway_type": "Highway / Freeway",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Tustin",
+          "roadway_type": "Street",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Valencia",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Intersection",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "Venice",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Parking Lot",
+          "injury_severity": "No Injuries Reported",
+          "latest_report_count": 1
+        },
+        {
+          "state_code": "CA",
+          "city_name": "West Hollywood",
+          "roadway_type": "Street",
+          "injury_severity": "Minor",
+          "latest_report_count": 1
+        }
+      ],
+      "operators": [
+        {
+          "operation": "Sort: latest_report_count DESC, l.city_name, r.roadway_type, r.injury_severity",
+          "depth": 0,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 4.54,
+          "last_row_ms": 4.55
+        },
+        {
+          "operation": "  Table scan on <temporary>",
+          "depth": 1,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 4.5,
+          "last_row_ms": 4.51
+        },
+        {
+          "operation": "    Aggregate using temporary table",
+          "depth": 2,
+          "estimated_rows": null,
+          "actual_rows_per_loop": 87.0,
+          "loops": 1,
+          "rows_all_loops_approx": 87.0,
+          "first_row_ms": 4.5,
+          "last_row_ms": 4.5
+        },
+        {
+          "operation": "      Nested loop inner join",
+          "depth": 3,
+          "estimated_rows": 28.6,
+          "actual_rows_per_loop": 1187.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1187.0,
+          "first_row_ms": 3.12,
+          "last_row_ms": 3.76
+        },
+        {
+          "operation": "        Nested loop inner join",
+          "depth": 4,
+          "estimated_rows": 28.6,
+          "actual_rows_per_loop": 1187.0,
+          "loops": 1,
+          "rows_all_loops_approx": 1187.0,
+          "first_row_ms": 3.11,
+          "last_row_ms": 3.49
+        },
+        {
+          "operation": "          Filter: ((l.state_code = 'CA') and (l.location_id is not null))",
+          "depth": 5,
+          "estimated_rows": 10.8,
+          "actual_rows_per_loop": 38.0,
+          "loops": 1,
+          "rows_all_loops_approx": 38.0,
+          "first_row_ms": 0.00492,
+          "last_row_ms": 0.0291
+        },
+        {
+          "operation": "            Table scan on l",
+          "depth": 6,
+          "estimated_rows": 108.0,
+          "actual_rows_per_loop": 108.0,
+          "loops": 1,
+          "rows_all_loops_approx": 108.0,
+          "first_row_ms": 0.00296,
+          "last_row_ms": 0.0235
+        },
+        {
+          "operation": "          Filter: (r.version_rank = 1)",
+          "depth": 5,
+          "estimated_rows": 2.65,
+          "actual_rows_per_loop": 31.2,
+          "loops": 38,
+          "rows_all_loops_approx": 1185.6,
+          "first_row_ms": 0.0825,
+          "last_row_ms": 0.0897
+        },
+        {
+          "operation": "            Index lookup on r using <auto_key0> (location_id = l.location_id)",
+          "depth": 6,
+          "estimated_rows": 26.5,
+          "actual_rows_per_loop": 38.3,
+          "loops": 38,
+          "rows_all_loops_approx": 1455.3999999999999,
+          "first_row_ms": 0.0824,
+          "last_row_ms": 0.0879
+        },
+        {
+          "operation": "              Materialize CTE ranked_reports",
+          "depth": 7,
+          "estimated_rows": 1675.0,
+          "actual_rows_per_loop": 2295.0,
+          "loops": 1,
+          "rows_all_loops_approx": 2295.0,
+          "first_row_ms": 3.11,
+          "last_row_ms": 3.11
+        },
+        {
+          "operation": "                Window aggregate: row_number() OVER (PARTITION BY c.report_id ORDER BY c.report_version desc )",
+          "depth": 8,
+          "estimated_rows": 1675.0,
+          "actual_rows_per_loop": 2295.0,
+          "loops": 1,
+          "rows_all_loops_approx": 2295.0,
+          "first_row_ms": 1.03,
+          "last_row_ms": 1.83
+        },
+        {
+          "operation": "                  Sort: c.report_id, c.report_version DESC",
+          "depth": 9,
+          "estimated_rows": 1675.0,
+          "actual_rows_per_loop": 2295.0,
+          "loops": 1,
+          "rows_all_loops_approx": 2295.0,
+          "first_row_ms": 1.02,
+          "last_row_ms": 1.15
+        },
+        {
+          "operation": "                    Table scan on c",
+          "depth": 10,
+          "estimated_rows": 1675.0,
+          "actual_rows_per_loop": 2295.0,
+          "loops": 1,
+          "rows_all_loops_approx": 2295.0,
+          "first_row_ms": 0.023,
+          "last_row_ms": 0.691
+        },
+        {
+          "operation": "        Single-row index lookup on e using PRIMARY (entity_id = r.entity_id)",
+          "depth": 4,
+          "estimated_rows": 1.0,
+          "actual_rows_per_loop": 1.0,
+          "loops": 1187,
+          "rows_all_loops_approx": 1187.0,
+          "first_row_ms": 8.13e-05,
+          "last_row_ms": 0.000105
+        }
+      ]
+    }
+  ],
+  "observed_strategies": [
+    {
+      "query": "city-summary",
+      "nested loops": 3,
+      "hash joins": 0,
+      "aggregates": 2,
+      "table scans": 2,
+      "index ops": 4
+    },
+    {
+      "query": "city-summary-window",
+      "nested loops": 2,
+      "hash joins": 0,
+      "aggregates": 2,
+      "table scans": 3,
+      "index ops": 2
+    }
+  ],
+  "ordered_results_equal": true,
+  "median_ratio_first_over_second": 1.668077238317064
+}
