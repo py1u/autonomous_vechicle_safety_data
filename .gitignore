@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+.pytest_cache/
+*.duckdb
+*.duckdb.wal
+.idea/
+data/processed/
+docs/evidence/
+*.egg-info/
+build/
+dist/
